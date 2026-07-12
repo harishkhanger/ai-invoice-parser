@@ -34,6 +34,16 @@ services:
     depends_on:
       ollama:
         condition: service_healthy
+      # Wait for the model pull to finish, otherwise the first request 502s
+      # because the model isn't resident in Ollama yet.
+      ollama-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx,sys; sys.exit(0 if httpx.get('http://localhost:8000/health').status_code==200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
   gateway:
     build: ./gateway
@@ -43,7 +53,10 @@ services:
     environment:
       - ML_SERVICE_URL=http://ml-service:8000
     depends_on:
-      - ml-service
+      # Wait until the ML service is actually serving, not just started,
+      # so early requests don't hit a connection refused / 502.
+      ml-service:
+        condition: service_healthy
 
 volumes:
   ollama-data:

@@ -19,6 +19,8 @@ Extract structured JSON from invoice/receipt PDFs using **open-source AI models*
 
 ## What it extracts
 
+Running the bundled [`samples/sample-invoice.pdf`](samples/sample-invoice.pdf) through the pipeline yields:
+
 ```json
 {
   "vendor": "ACME Corp",
@@ -26,24 +28,36 @@ Extract structured JSON from invoice/receipt PDFs using **open-source AI models*
   "invoice_date": "2024-03-15",
   "currency": "USD",
   "line_items": [
-    { "description": "Widget A", "quantity": 2, "unit_price": 19.99, "amount": 39.98 }
+    { "description": "Widget A", "quantity": 2, "unit_price": 19.99, "amount": 39.98 },
+    { "description": "Widget B - premium finish", "quantity": 1, "unit_price": 49.50, "amount": 49.50 },
+    { "description": "On-site installation (hourly)", "quantity": 3, "unit_price": 35.00, "amount": 105.00 }
   ],
-  "subtotal": 39.98,
-  "tax": 3.20,
-  "total": 43.18
+  "subtotal": 194.48,
+  "tax": 16.05,
+  "total": 210.53
 }
 ```
+
+The gateway wraps this in `{ "invoice": …, "extraction_method": "text", "model": "…", "char_count": … }`. Exact field values depend on the local model — small models may occasionally miss or misread a field.
 
 ## Quick start
 
 ```bash
 docker compose up --build          # first run pulls the model (a few minutes)
+```
 
-# in another terminal:
+Then open **http://localhost:8080** in a browser — a small web app welcomes you, lets you
+**upload a PDF** (or download the bundled sample), and renders the extracted fields, line
+items and totals. No terminal required.
+
+Prefer the command line?
+
+```bash
 curl -F "file=@samples/sample-invoice.pdf" http://localhost:8080/api/invoices | jq
 ```
 
-- Gateway: http://localhost:8080  (Swagger UI at `/swagger-ui.html`)
+- Web UI: http://localhost:8080  (upload & parse in the browser)
+- Gateway API: `POST /api/invoices`  (Swagger UI at `/swagger-ui.html`)
 - ML service: http://localhost:8000  (docs at `/docs`)
 
 ## Tech stack
@@ -60,13 +74,15 @@ curl -F "file=@samples/sample-invoice.pdf" http://localhost:8080/api/invoices | 
 ```
 ai-invoice-parser/
 ├── docker-compose.yml
-├── gateway/        # Spring Boot REST API
-└── ml-service/     # FastAPI extraction pipeline
+├── gateway/        # Spring Boot REST API + static web UI (served at /)
+├── ml-service/     # FastAPI extraction pipeline
+└── samples/        # sample-invoice.pdf for the quick-start demo
 ```
 
 ## Status
 
-Scaffold complete — services wired end-to-end. Extraction pipeline being refined.
+Working end-to-end — upload a PDF via the web UI or API and get structured JSON back.
+Extraction quality depends on the local 3B model and is still being refined.
 
 ---
 Built by Harish Gola.

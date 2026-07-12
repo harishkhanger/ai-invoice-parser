@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Invoice Parser</title>
+  <style>
+    :root {
+      --bg: #f4f6fb;
+      --card: #ffffff;
+      --text: #1c2333;
+      --muted: #626b80;
+      --border: #e2e6ef;
+      --accent: #4f46e5;
+      --accent-hover: #4338ca;
+      --accent-soft: #eef0fe;
+      --ok: #0f9d58;
+      --err-bg: #fdecec;
+      --err-border: #f5c2c2;
+      --err-text: #b3261e;
+      --code-bg: #0f1424;
+      --code-text: #d6dcff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1117;
+        --card: #161b26;
+        --text: #e6e9f0;
+        --muted: #9aa4b8;
+        --border: #262d3a;
+        --accent: #7c73ff;
+        --accent-hover: #9089ff;
+        --accent-soft: #1e2130;
+        --err-bg: #2a1618;
+        --err-border: #542427;
+        --err-text: #ff8a80;
+        --code-bg: #0b0f1a;
+        --code-text: #cfd6ff;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 40px 20px 64px; }
+    header { text-align: center; margin-bottom: 32px; }
+    .logo {
+      width: 56px; height: 56px; border-radius: 14px; margin: 0 auto 16px;
+      display: grid; place-items: center; font-size: 28px;
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      box-shadow: 0 8px 24px rgba(79,70,229,0.28);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.9rem; letter-spacing: -0.02em; }
+    .tagline { color: var(--muted); margin: 0; font-size: 1.02rem; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 16px; padding: 26px; margin-bottom: 20px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .about h2, .card h2 { margin: 0 0 10px; font-size: 1.08rem; }
+    .about p { margin: 0 0 14px; color: var(--muted); }
+    .flow {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      font-size: 0.82rem; color: var(--muted);
+    }
+    .chip {
+      background: var(--accent-soft); color: var(--accent);
+      border-radius: 999px; padding: 4px 12px; font-weight: 600; white-space: nowrap;
+    }
+    .arrow { opacity: 0.5; }
+    /* Upload */
+    .drop {
+      display: block; width: 100%;
+      border: 2px dashed var(--border); border-radius: 12px;
+      padding: 28px 20px; margin-top: 6px; text-align: center; cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .drop:hover, .drop.drag { border-color: var(--accent); background: var(--accent-soft); }
+    .drop .big { font-size: 1.02rem; font-weight: 600; }
+    .drop .sub { color: var(--muted); font-size: 0.86rem; margin-top: 4px; }
+    .filename { margin-top: 14px; font-size: 0.9rem; color: var(--text); font-weight: 600; }
+    .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
+    button {
+      background: var(--accent); color: #fff; border: 0; border-radius: 10px;
+      padding: 11px 22px; font-size: 0.96rem; font-weight: 600; cursor: pointer;
+      transition: background .15s;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    .sample-link {
+      font-size: 0.88rem; color: var(--accent); text-decoration: none; font-weight: 600;
+    }
+    .sample-link:hover { text-decoration: underline; }
+    .hint { color: var(--muted); font-size: 0.82rem; margin-left: auto; }
+    /* States */
+    .spinner {
+      width: 18px; height: 18px; border: 2px solid rgba(255,255,255,0.4);
+      border-top-color: #fff; border-radius: 50%; display: inline-block;
+      animation: spin .7s linear infinite; vertical-align: -3px; margin-right: 8px;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .error {
+      background: var(--err-bg); border: 1px solid var(--err-border);
+      color: var(--err-text); border-radius: 10px; padding: 12px 16px;
+      font-size: 0.9rem; margin-top: 18px;
+    }
+    /* Results */
+    #result { display: none; }
+    .grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px; margin-bottom: 18px;
+    }
+    .field { background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .field .k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .field .v { font-size: 1rem; font-weight: 600; margin-top: 2px; word-break: break-word; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .totals { margin-top: 14px; margin-left: auto; width: max-content; font-size: 0.94rem; }
+    .totals div { display: flex; justify-content: space-between; gap: 40px; padding: 3px 0; }
+    .totals .grand { font-weight: 700; font-size: 1.05rem; border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px; }
+    .meta { margin-top: 18px; color: var(--muted); font-size: 0.8rem; display: flex; gap: 14px; flex-wrap: wrap; }
+    .meta b { color: var(--text); }
+    details { margin-top: 16px; }
+    summary { cursor: pointer; color: var(--accent); font-size: 0.86rem; font-weight: 600; }
+    pre {
+      background: var(--code-bg); color: var(--code-text); border-radius: 10px;
+      padding: 16px; overflow-x: auto; font-size: 0.82rem; margin-top: 10px;
+    }
+    footer { text-align: center; color: var(--muted); font-size: 0.8rem; margin-top: 28px; }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="logo">🧾</div>
+      <h1>AI Invoice Parser</h1>
+      <p class="tagline">Turn a PDF invoice into structured JSON — running entirely on open-source AI, locally.</p>
+    </header>
+
+    <section class="card about">
+      <h2>About</h2>
+      <p>
+        Upload an invoice or receipt PDF and this tool extracts the vendor, invoice number,
+        dates, line items and totals. Digital PDFs are read directly; scanned ones fall back to
+        OCR. A local large language model (no API keys, no data leaving your machine) turns the
+        text into clean, structured data.
+      </p>
+      <div class="flow">
+        <span class="chip">PDF upload</span>
+        <span class="arrow">→</span>
+        <span class="chip">Gateway · Java/Spring</span>
+        <span class="arrow">→</span>
+        <span class="chip">ML · Python/FastAPI</span>
+        <span class="arrow">→</span>
+        <span class="chip">Ollama · Llama 3.2</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Try it</h2>
+      <label class="drop" id="drop" for="file">
+        <div class="big">Drop a PDF here or click to browse</div>
+        <div class="sub">Invoices &amp; receipts · PDF only · up to 25 MB</div>
+        <div class="filename" id="filename"></div>
+      </label>
+      <input type="file" id="file" accept="application/pdf,.pdf" hidden />
+      <div class="row">
+        <button id="parseBtn" disabled>Parse invoice</button>
+        <a class="sample-link" href="/sample-invoice.pdf" download>⬇ Download sample invoice</a>
+        <span class="hint">New here? Grab the sample, then upload it.</span>
+      </div>
+      <div class="error" id="error" style="display:none"></div>
+    </section>
+
+    <section class="card" id="result">
+      <h2>Extracted data</h2>
+      <div class="grid" id="fields"></div>
+      <div id="itemsWrap"></div>
+      <div class="totals" id="totals"></div>
+      <div class="meta" id="meta"></div>
+      <details>
+        <summary>View raw JSON</summary>
+        <pre id="raw"></pre>
+      </details>
+    </section>
+
+    <footer>
+      Open-source &amp; local · <a href="/swagger-ui.html">API docs</a> · Built by Harish Gola
+    </footer>
+  </div>
+
+  <script>
+    const fileInput = document.getElementById('file');
+    const drop = document.getElementById('drop');
+    const filenameEl = document.getElementById('filename');
+    const parseBtn = document.getElementById('parseBtn');
+    const errorEl = document.getElementById('error');
+    const resultEl = document.getElementById('result');
+    let selectedFile = null;
+
+    function setFile(f) {
+      if (!f) return;
+      if (!f.name.toLowerCase().endsWith('.pdf')) {
+        showError('Please choose a PDF file.');
+        return;
+      }
+      selectedFile = f;
+      filenameEl.textContent = '📄 ' + f.name + '  (' + (f.size / 1024).toFixed(0) + ' KB)';
+      parseBtn.disabled = false;
+      hideError();
+    }
+
+    drop.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', e => setFile(e.target.files[0]));
+    ['dragover', 'dragenter'].forEach(ev =>
+      drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('drag'); }));
+    ['dragleave', 'drop'].forEach(ev =>
+      drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('drag'); }));
+    drop.addEventListener('drop', e => { if (e.dataTransfer.files.length) setFile(e.dataTransfer.files[0]); });
+
+    function showError(msg) { errorEl.textContent = '⚠ ' + msg; errorEl.style.display = 'block'; }
+    function hideError() { errorEl.style.display = 'none'; }
+
+    parseBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      hideError();
+      resultEl.style.display = 'none';
+      parseBtn.disabled = true;
+      parseBtn.innerHTML = '<span class="spinner"></span>Parsing…';
+      try {
+        const body = new FormData();
+        body.append('file', selectedFile);
+        const res = await fetch('/api/invoices', { method: 'POST', body });
+        const text = await res.text();
+        if (!res.ok) {
+          let msg = 'Request failed (' + res.status + ')';
+          try { const j = JSON.parse(text); msg = j.message || j.error || msg; } catch (_) {}
+          showError(msg);
+          return;
+        }
+        render(JSON.parse(text));
+      } catch (err) {
+        showError('Could not reach the server: ' + err.message);
+      } finally {
+        parseBtn.disabled = false;
+        parseBtn.textContent = 'Parse invoice';
+      }
+    });
+
+    const money = (v, cur) => v == null ? '—' : (cur ? cur + ' ' : '') + Number(v).toFixed(2);
+    const dash = v => (v == null || v === '') ? '—' : v;
+
+    function render(data) {
+      const inv = data.invoice || {};
+      const cur = inv.currency || '';
+
+      const fields = [
+        ['Vendor', dash(inv.vendor)],
+        ['Invoice #', dash(inv.invoice_number)],
+        ['Date', dash(inv.invoice_date)],
+        ['Currency', dash(inv.currency)],
+      ];
+      document.getElementById('fields').innerHTML = fields.map(([k, v]) =>
+        `<div class="field"><div class="k">${k}</div><div class="v">${escapeHtml(String(v))}</div></div>`).join('');
+
+      const items = inv.line_items || [];
+      document.getElementById('itemsWrap').innerHTML = items.length ? `
+        <table>
+          <thead><tr>
+            <th>Description</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th>
+          </tr></thead>
+          <tbody>
+            ${items.map(it => `<tr>
+              <td>${escapeHtml(dash(it.description))}</td>
+              <td class="num">${it.quantity == null ? '—' : it.quantity}</td>
+              <td class="num">${money(it.unit_price)}</td>
+              <td class="num">${money(it.amount)}</td>
+            </tr>`).join('')}
+          </tbody>
+        </table>` : '<p style="color:var(--muted);font-size:.9rem">No line items detected.</p>';
+
+      document.getElementById('totals').innerHTML = `
+        <div><span>Subtotal</span><span>${money(inv.subtotal, cur)}</span></div>
+        <div><span>Tax</span><span>${money(inv.tax, cur)}</span></div>
+        <div class="grand"><span>Total</span><span>${money(inv.total, cur)}</span></div>`;
+
+      document.getElementById('meta').innerHTML =
+        `Method: <b>${escapeHtml(dash(data.extraction_method))}</b>` +
+        ` · Model: <b>${escapeHtml(dash(data.model))}</b>` +
+        ` · Extracted <b>${dash(data.char_count)}</b> chars`;
+
+      document.getElementById('raw').textContent = JSON.stringify(data, null, 2);
+      resultEl.style.display = 'block';
+      resultEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/[&<>"']/g, c =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+  </script>
+</body>
+</html>
